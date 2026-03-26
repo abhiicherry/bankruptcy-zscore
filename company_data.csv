@@ -1,0 +1,4 @@
+Company,Ticker,Sector,Fiscal_Year,Current_Assets_B,Current_Liabilities_B,Total_Assets_B,Total_Liabilities_B,Retained_Earnings_B,EBIT_B,Revenue_B,Market_Cap_B,Notes
+Apple,AAPL,Technology,FY2024,152.99,176.39,364.98,308.03,(-19.15),123.22,391.04,3500.0,"FY ending Sep 2024. Apple has negative retained earnings due to buybacks exceeding cumulative earnings. EBIT is operating income."
+Microsoft,MSFT,Technology,FY2024,171.45,125.29,512.16,243.69,173.14,109.43,245.12,3100.0,"FY ending Jun 2024. Strong retained earnings, dominant cloud+software margins."
+Tesla,TSLA,Automotive/Energy,FY2024 Q3,56.38,30.58,119.85,47.13,32.66,10.87,97.69,700.0,"Q3 2024 annualized. EV/energy company with improving margins post price cuts. EBIT annualized from Q3 income from operations of 2.717B * 4."
