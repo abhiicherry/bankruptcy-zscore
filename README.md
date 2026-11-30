@@ -2,6 +2,8 @@
 
 A real-time financial analysis tool that evaluates the bankruptcy risk of publicly listed companies using the Altman Z-score model. The system fetches live financial data and provides an interpretable risk classification for investors and analysts.
 
+
+
 ---
 
 ## Features
