@@ -1,8 +1,8 @@
+from pathlib import Path
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from pathlib import Path
 import yfinance as yf
-import pandas as pd
 
 app = FastAPI(title="Financial Valuation & Date Charts")
 
@@ -29,12 +29,16 @@ def compute_metrics(d: dict) -> dict:
 
     ta = d["Total Assets"]
     z_score = (
-        1.2 * (d["Working Capital"] / ta)
-        + 1.4 * (d["Retained Earnings"] / ta)
-        + 3.3 * (d["EBIT"] / ta)
-        + 0.6 * (market_cap / d["Total Liabilities"])
-        + 1.0 * (d["Revenue"] / ta)
-    ) if ta > 0 and d["Total Liabilities"] > 0 else 0
+        (
+            1.2 * (d["Working Capital"] / ta)
+            + 1.4 * (d["Retained Earnings"] / ta)
+            + 3.3 * (d["EBIT"] / ta)
+            + 0.6 * (market_cap / d["Total Liabilities"])
+            + 1.0 * (d["Revenue"] / ta)
+        )
+        if ta > 0 and d["Total Liabilities"] > 0
+        else 0
+    )
 
     return {
         "Market Cap": round(market_cap, 2),
@@ -46,11 +50,13 @@ def compute_metrics(d: dict) -> dict:
         "ROE (%)": round(roe, 2),
         "Altman Z-Score": round(z_score, 2),
         "Health Verdict": (
-            "Distress Zone (< 1.8)" if z_score < 1.8
-            else "Gray Zone (1.8 - 3.0)" if z_score < 3.0
-            else "Safe Zone (>= 3.0)"
+            "Distress Zone (< 1.8)"
+            if z_score < 1.8
+            else "Gray Zone (1.8 - 3.0)" if z_score < 3.0 else "Safe Zone (>= 3.0)"
         ),
-        "Valuation Verdict": "Undervalued (< 10x)" if 0 < ev_ebitda < 10 else "Fair / Expensive (>= 10x)"
+        "Valuation Verdict": (
+            "Undervalued (< 10x)" if 0 < ev_ebitda < 10 else "Fair / Expensive (>= 10x)"
+        ),
     }
 
 
@@ -72,7 +78,7 @@ def fetch_from_yfinance(ticker: str) -> tuple[dict, list[dict]]:
                     return float(v)
         return default
 
-    # Scale raw dollars/rupees to Millions for clean display
+    # Scale raw values to Millions for clean display
     scale = 1e6
     curr_assets = val(bs, ["Current Assets", "Total Current Assets"]) / scale
     curr_liab = val(bs, ["Current Liabilities", "Total Current Liabilities"]) / scale
@@ -80,22 +86,46 @@ def fetch_from_yfinance(ticker: str) -> tuple[dict, list[dict]]:
     market_data = {
         "Company": info.get("shortName", ticker.upper()),
         "Sector": info.get("sector", "N/A"),
-        "Share Price": float(info.get("currentPrice") or info.get("regularMarketPrice") or 0),
+        "Share Price": float(
+            info.get("currentPrice") or info.get("regularMarketPrice") or 0
+        ),
         "Shares Outstanding": float(info.get("sharesOutstanding") or 0) / scale,
         "Revenue": val(fin, ["Total Revenue", "Operating Revenue"]) / scale,
         "EBIT": val(fin, ["EBIT", "Operating Income"]) / scale,
         "EBITDA": val(fin, ["EBITDA", "Normalized EBITDA"]) / scale,
-        "Interest Expense": abs(val(fin, ["Interest Expense", "Net Interest Income"])) / scale,
+        "Interest Expense": abs(
+            val(fin, ["Interest Expense", "Net Interest Income"])
+        )
+        / scale,
         "Tax Expense": val(fin, ["Tax Provision", "Income Tax Expense"]) / scale,
-        "Net Income": val(fin, ["Net Income", "Net Income Common Stockholders"]) / scale,
+        "Net Income": val(
+            fin, ["Net Income", "Net Income Common Stockholders"]
+        )
+        / scale,
         "Total Assets": val(bs, ["Total Assets"]) / scale,
-        "Total Liabilities": val(bs, ["Total Liabilities Net Minority Interest", "Total Liabilities"]) / scale,
+        "Total Liabilities": val(
+            bs, ["Total Liabilities Net Minority Interest", "Total Liabilities"]
+        )
+        / scale,
         "Total Debt": val(bs, ["Total Debt"]) / scale,
-        "Cash Equivalents": val(bs, ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"]) / scale,
+        "Cash Equivalents": val(
+            bs,
+            [
+                "Cash And Cash Equivalents",
+                "Cash Cash Equivalents And Short Term Investments",
+            ],
+        )
+        / scale,
         "Retained Earnings": val(bs, ["Retained Earnings"]) / scale,
         "Working Capital": curr_assets - curr_liab,
-        "Operating Cash Flow": val(cf, ["Operating Cash Flow", "Total Cash From Operating Activities"]) / scale,
-        "Capital Expenditures": abs(val(cf, ["Capital Expenditure", "Capital Expenditures"])) / scale,
+        "Operating Cash Flow": val(
+            cf, ["Operating Cash Flow", "Total Cash From Operating Activities"]
+        )
+        / scale,
+        "Capital Expenditures": abs(
+            val(cf, ["Capital Expenditure", "Capital Expenditures"])
+        )
+        / scale,
     }
 
     # Historical 1Y price data for date graph
@@ -107,16 +137,33 @@ def fetch_from_yfinance(ticker: str) -> tuple[dict, list[dict]]:
             history_series.append({
                 "date": row["Date"].strftime("%Y-%m-%d"),
                 "close": round(float(row["Close"]), 2),
-                "ma50": round(float(row["MA50"]), 2) if pd.notna(row["MA50"]) else None,
-                "volume": int(row["Volume"])
+                "ma50": round(float(row["MA50"]), 2)
+                if pd.notna(row["MA50"])
+                else None,
+                "volume": int(row["Volume"]),
             })
 
     return market_data, history_series
 
 
+def _get_html_path() -> Path | None:
+    base_dir = Path(__file__).resolve().parent
+    for candidate in (
+        base_dir / "index.html",
+        base_dir.parent / "public" / "index.html",
+        base_dir.parent / "index.html",
+    ):
+        if candidate.exists():
+            return candidate
+    return None
+
+
 @app.get("/", response_class=HTMLResponse)
 def home():
-    return Path("index.html").read_text(encoding="utf-8")
+    html_file = _get_html_path()
+    if not html_file:
+        raise HTTPException(status_code=404, detail="index.html not found")
+    return html_file.read_text(encoding="utf-8")
 
 
 @app.get("/api/analyze/{ticker}")
@@ -126,7 +173,10 @@ def analyze_ticker(ticker: str):
         metrics = compute_metrics(raw_data)
         return {
             "ticker": ticker.upper(),
-            "raw_data_millions": {k: round(v, 2) if isinstance(v, float) else v for k, v in raw_data.items()},
+            "raw_data_millions": {
+                k: round(v, 2) if isinstance(v, float) else v
+                for k, v in raw_data.items()
+            },
             "metrics": metrics,
             "history": history,
             "source_code": Path(__file__).read_text(encoding="utf-8"),
