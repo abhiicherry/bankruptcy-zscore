@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fundamental Valuation & Date Charts</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --surface-2: #f4f2ea;
+      --border: #e6e2d6;
+      --text: #3d3929;
+      --muted: #7a7566;
+      --accent: #cc785c;
+      --accent-hover: #b8694d;
+      --accent-soft: #f5e6de;
+      --blue: #6a9bcc;
+      --green: #788c5d;
+      --gold: #c9a227;
+      --purple: #8b7fb8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px; line-height: 1.5;
+    }
+    .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 24px; }
+    input, button {
+      padding: 9px 14px; border-radius: 10px; font-size: 14px; font-family: inherit;
+    }
+    input {
+      background: var(--surface); color: var(--text); width: 240px;
+      border: 1px solid var(--border);
+    }
+    input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+    button {
+      background: var(--accent); color: #fff; border: none; font-weight: 500; cursor: pointer;
+      transition: background .15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.chip {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    }
+    button.chip:hover { background: var(--surface-2); }
+    #status { color: var(--muted); font-size: 13px; }
+
+    h2#companyTitle {
+      font-family: ui-serif, Georgia, "Times New Roman", serif;
+      font-weight: 500; font-size: 26px; margin: 0 0 18px; letter-spacing: -0.3px;
+    }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface); padding: 16px; border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .card .label { font-size: 12px; color: var(--muted); }
+    .card .val {
+      font-size: 22px; font-weight: 600; margin-top: 4px; color: var(--accent);
+      font-family: ui-serif, Georgia, serif;
+    }
+
+    .charts {
+      display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 20px;
+    }
+    .panel {
+      background: var(--surface); padding: 18px; border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .panel h3 {
+      margin: 0 0 12px; font-family: ui-serif, Georgia, serif;
+      font-size: 16px; font-weight: 500;
+    }
+
+    pre {
+      background: var(--surface-2); padding: 14px; border-radius: 10px;
+      overflow-x: auto; font-size: 12px; color: var(--text); max-height: 420px;
+      border: 1px solid var(--border); margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    td, th {
+      padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left;
+    }
+    th { font-weight: 500; color: var(--muted); }
+    td { font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <input id="tickerInput" value="AAPL" placeholder="Ticker (AAPL, MSFT, TCS.NS)" />
+    <button onclick="loadTicker()">Analyze</button>
+    <button class="chip" onclick="quick('AAPL')">AAPL</button>
+    <button class="chip" onclick="quick('MSFT')">MSFT</button>
+    <button class="chip" onclick="quick('TSLA')">TSLA</button>
+    <button class="chip" onclick="quick('RELIANCE.NS')">RELIANCE.NS</button>
+    <span id="status"></span>
+  </div>
+
+  <h2 id="companyTitle">Loading...</h2>
+  <div class="grid" id="kpiGrid"></div>
+
+  <div class="charts">
+    <div class="panel">
+      <h3>Historical Price & 50-DMA</h3>
+      <canvas id="dateChart" height="110"></canvas>
+    </div>
+    <div class="panel">
+      <h3>Capital & Cash Flow (in Millions)</h3>
+      <canvas id="barChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="panel">
+      <h3>Extracted Financial Statement Inputs (Millions)</h3>
+      <table id="rawTable"></table>
+    </div>
+    <div class="panel">
+      <h3>Live Python Backend Code</h3>
+      <pre id="codeBlock"></pre>
+    </div>
+  </div>
+
+  <script>
+    let dateChartInstance = null;
+    let barChartInstance = null;
+
+    // Chart.js defaults to match the theme.
+    Chart.defaults.color = "#7a7566";
+    Chart.defaults.borderColor = "#e6e2d6";
+    Chart.defaults.font.family = "ui-sans-serif, -apple-system, Segoe UI, Roboto, sans-serif";
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function quick(t) {
+      document.getElementById("tickerInput").value = t;
+      loadTicker();
+    }
+
+    async function loadTicker() {
+      const ticker = document.getElementById("tickerInput").value.trim();
+      const status = document.getElementById("status");
+      if (!ticker) return;
+      status.textContent = "Fetching live financials...";
+
+      const res = await fetch(`/api/analyze/${encodeURIComponent(ticker)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        status.textContent = data.detail || "Error fetching data";
+        return;
+      }
+
+      status.textContent = "Updated";
+      document.getElementById("companyTitle").textContent =
+        `${data.raw_data_millions.Company} (${data.ticker}) — ${data.raw_data_millions.Sector}`;
+
+      // KPI cards
+      document.getElementById("kpiGrid").innerHTML = Object.entries(data.metrics).map(([k, v]) => `
+        <div class="card">
+          <div class="label">${esc(k)}</div>
+          <div class="val">${esc(v)}</div>
+        </div>`).join("");
+
+      // Raw inputs table
+      document.getElementById("rawTable").innerHTML = Object.entries(data.raw_data_millions).map(([k, v]) => `
+        <tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+
+      // Code viewer
+      document.getElementById("codeBlock").textContent = data.source_code;
+
+      // Price line chart
+      const labels = data.history.map(h => h.date);
+      const closes = data.history.map(h => h.close);
+      const ma50 = data.history.map(h => h.ma50);
+
+      if (dateChartInstance) dateChartInstance.destroy();
+      dateChartInstance = new Chart(document.getElementById("dateChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Close Price", data: closes, borderColor: "#cc785c", backgroundColor: "rgba(204,120,92,.08)", fill: true, pointRadius: 0, borderWidth: 2 },
+            { label: "50-Day MA", data: ma50, borderColor: "#6a9bcc", pointRadius: 0, borderWidth: 1.5 }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            x: { ticks: { maxTicksLimit: 10 }, grid: { color: "#f0ede3" } },
+            y: { grid: { color: "#f0ede3" } }
+          },
+          plugins: { legend: { labels: { color: "#3d3929" } } }
+        }
+      });
+
+      // Fundamentals bar chart
+      const r = data.raw_data_millions;
+      if (barChartInstance) barChartInstance.destroy();
+      barChartInstance = new Chart(document.getElementById("barChart"), {
+        type: "bar",
+        data: {
+          labels: ["Revenue", "EBITDA", "Net Income", "Op Cash Flow", "Total Debt", "Cash"],
+          datasets: [{
+            label: "Amount (Millions)",
+            data: [r["Revenue"], r["EBITDA"], r["Net Income"], r["Operating Cash Flow"], r["Total Debt"], r["Cash Equivalents"]],
+            backgroundColor: ["#cc785c", "#6a9bcc", "#788c5d", "#8b7fb8", "#c9a227", "#d4a27f"],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: "#f0ede3" } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    loadTicker();
+  </script>
+</body>
+</html>
