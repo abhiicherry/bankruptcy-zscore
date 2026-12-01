@@ -96,6 +96,8 @@ python app.py
 
 Then input a stock ticker to get analysis.
 
+For Vercel deployments, keep the project root set to this repository root and redeploy after pushing changes. `pyproject.toml` explicitly configures `app:app` as the FastAPI entrypoint so API requests are routed to the Python function.
+
 ---
 
 ##  Example
