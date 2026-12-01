@@ -20,6 +20,9 @@ A real-time financial analysis tool that evaluates the bankruptcy risk of public
 * **Real-Time Analysis**
   data backed analysis
 
+* **Options Chain**
+  Browse calls and puts by expiration date using yfinance option data
+
 *  **Interpretation Layer**
   Provides meaningful insights instead of raw numbers
 
@@ -60,6 +63,9 @@ Where:
 * Z-score value
 * Risk classification (Safe / Grey / Distress)
 * Basic financial interpretation
+* Available options expirations and call/put contract details when supported by the ticker
+
+Options quotes are provided by yfinance and may be delayed or unavailable for some tickers.
 
 ---
 

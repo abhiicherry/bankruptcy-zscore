@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from pathlib import Path
+import math
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
@@ -150,12 +153,43 @@ def _get_html_path() -> Path | None:
     base_dir = Path(__file__).resolve().parent
     for candidate in (
         base_dir / "index.html",
+        base_dir / "public" / "index.html",
         base_dir.parent / "public" / "index.html",
         base_dir.parent / "index.html",
     ):
         if candidate.exists():
             return candidate
     return None
+
+
+def _option_records(frame: pd.DataFrame) -> list[dict]:
+    columns = [
+        "contractSymbol",
+        "strike",
+        "lastPrice",
+        "bid",
+        "ask",
+        "change",
+        "percentChange",
+        "volume",
+        "openInterest",
+        "impliedVolatility",
+        "inTheMoney",
+    ]
+    records = []
+    for row in frame[columns].to_dict(orient="records"):
+        clean_row = {}
+        for key, value in row.items():
+            if pd.isna(value):
+                clean_row[key] = None
+                continue
+            if hasattr(value, "item"):
+                value = value.item()
+            if isinstance(value, float) and not math.isfinite(value):
+                value = None
+            clean_row[key] = value
+        records.append(clean_row)
+    return records
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -181,5 +215,36 @@ def analyze_ticker(ticker: str):
             "history": history,
             "source_code": Path(__file__).read_text(encoding="utf-8"),
         }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/options/{ticker}/expirations")
+def option_expirations(ticker: str):
+    try:
+        expirations = list(yf.Ticker(ticker).options)
+        return {"ticker": ticker.upper(), "expirations": expirations}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/options/{ticker}/chain/{expiration}")
+def option_chain(ticker: str, expiration: str):
+    try:
+        stock = yf.Ticker(ticker)
+        if expiration not in stock.options:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No options are available for {ticker.upper()} on {expiration}",
+            )
+        chain = stock.option_chain(expiration)
+        return {
+            "ticker": ticker.upper(),
+            "expiration": expiration,
+            "calls": _option_records(chain.calls),
+            "puts": _option_records(chain.puts),
+        }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
